@@ -294,6 +294,18 @@ void HealthLoop::MainLoop(void) {
             break;
         }
 
+        // Consume a ready wake alarm before rearming the timer or invoking
+        // callbacks that may change the charging state. timerfd_settime()
+        // clears unread expirations, so resetting first drops a battery update.
+        for (int n = 0; n < nevents; ++n) {
+            auto* event_handler = reinterpret_cast<EventHandler*>(events[n].data.ptr);
+            if (event_handler && event_handler->fd == wakealarm_fd_.get()) {
+                event_handler->func(event_handler->object, events[n].events);
+                events[n].data.ptr = nullptr;
+                break;
+            }
+        }
+
         /*
          * Reset slow timer to avoid excessive wakeup on interrupt
          * It's assumed periodic_chores_interval_slow means the device being in non-charging state
